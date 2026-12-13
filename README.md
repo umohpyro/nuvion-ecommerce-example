@@ -4,7 +4,7 @@ A small coffee store that takes card payments through the [Nuvion](https://docs.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fumohpyro%2Fnuvion-ecommerce-example&project-name=harbor-pine-shop&repository-name=nuvion-ecommerce-example&env=SESSION_SECRET&envDescription=A%20long%20random%20string%20that%20seals%20each%20visitor%27s%20cookie&envLink=https%3A%2F%2Fgithub.com%2Fumohpyro%2Fnuvion-ecommerce-example%23run-it)
 
-> The button works once this repository is public. It asks for one value, `SESSION_SECRET`. Visitors add their own Nuvion sandbox keys on the Settings page.
+> The button asks for one value, `SESSION_SECRET`. Visitors add their own Nuvion sandbox keys on the Settings page.
 
 > Independent demo store. Sandbox only, no real orders or payments. Not affiliated with any brand shown. Use fake details only. See the app's `/privacy` page.
 
