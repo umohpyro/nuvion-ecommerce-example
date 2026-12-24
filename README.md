@@ -2,6 +2,8 @@
 
 A small coffee store that takes card payments through the [Nuvion](https://docs.nuvion.co) sandbox. It has **no database**: the catalog is a file, the cart lives in the browser, and Nuvion holds every payment. It runs on Next.js 16, React 19, Tailwind CSS 4 and shadcn/ui.
 
+It calls Nuvion through the [Nuvion Node SDK](https://github.com/umohpyro/nuvion-node) ([`@umohpyro/nuvion`](https://www.npmjs.com/package/@umohpyro/nuvion), unofficial).
+
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fumohpyro%2Fnuvion-ecommerce-example&project-name=harbor-pine-shop&repository-name=nuvion-ecommerce-example&env=SESSION_SECRET&envDescription=A%20long%20random%20string%20that%20seals%20each%20visitor%27s%20cookie&envLink=https%3A%2F%2Fgithub.com%2Fumohpyro%2Fnuvion-ecommerce-example%23run-it)
 
 > The button asks for one value, `SESSION_SECRET`. Visitors add their own Nuvion sandbox keys on the Settings page.
@@ -41,7 +43,6 @@ Your keys are sealed in an `httpOnly` cookie that expires after eight hours.
 | Variable | Description |
 |---|---|
 | `SESSION_SECRET` | Required in production: a long random string that seals the cookie. Local development generates one for you |
-| `NUVION_API_URL` | Optional. Must be a `*.nuvion.dev` host |
 | `PUBLIC_APP_URL` | Optional. Public https address for the 3DS return. On Vercel it is detected automatically |
 
 Test cards (any future expiry, any 3 digit CVV): `4111 1111 1111 1111` and `5555 5555 5555 4444` approve; `4000 0000 0000 9995` declines for insufficient funds. Real card numbers are refused in the sandbox.
@@ -77,7 +78,7 @@ This example leaves out what needs a database. Add these before taking real orde
 
 ```
 src/lib/catalog.ts        Products and server-side pricing
-src/lib/nuvion.ts         Typed API client and error type
+src/lib/nuvion.ts         Node SDK client (@umohpyro/nuvion) and the fields this app reads
 src/lib/encrypt-card.ts   Browser card encryption (RSA-OAEP, SHA-256)
 src/lib/webhook.ts        Signature verification
 src/app/actions.ts        createOrder and confirmOrder server actions

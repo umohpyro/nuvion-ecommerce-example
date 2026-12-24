@@ -6,7 +6,8 @@ import { priceCart } from "@/lib/catalog";
 import { getConfig } from "@/lib/config";
 import { ConfigError } from "@/lib/env";
 import { UserError } from "@/lib/errors";
-import { NuvionError, nuvion, type IntentAction, type PaymentIntent } from "@/lib/nuvion";
+import { NuvionApiError, NuvionError } from "@umohpyro/nuvion";
+import { nuvion, type IntentAction, type PaymentIntent } from "@/lib/nuvion";
 import { CURRENCY } from "@/lib/money";
 import { getOrigin } from "@/lib/origin";
 
@@ -21,7 +22,9 @@ async function guard<T extends object>(fn: () => Promise<T>): Promise<Result<T>>
   try {
     return { ok: true, ...(await fn()) };
   } catch (e) {
-    if (e instanceof NuvionError) return { ok: false, error: friendly(e), code: e.type };
+    if (e instanceof NuvionApiError) return { ok: false, error: friendly(e), code: e.type };
+    // No answer from Nuvion: the SDK's message says what to do.
+    if (e instanceof NuvionError) return { ok: false, error: e.message };
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Please check your details." };
     if (e instanceof UserError) return { ok: false, error: e.message };
     if (e instanceof ConfigError) return { ok: false, error: `${e.message} Open Settings to add your own sandbox keys.`, code: "config" };
@@ -31,7 +34,7 @@ async function guard<T extends object>(fn: () => Promise<T>): Promise<Result<T>>
 }
 
 /** Turns Nuvion error types into sentences a shopper can act on. */
-function friendly(e: NuvionError): string {
+function friendly(e: NuvionApiError): string {
   switch (e.type) {
     case "error_acquiring_decryption_failed":
       return "The card details couldn't be read. The shop's encryption key is probably from the wrong environment.";
@@ -39,7 +42,7 @@ function friendly(e: NuvionError): string {
     case "error_system_dependency_unavailable":
       return "The card couldn't be processed. Check the details, or try a different card.";
     default:
-      return e.summary;
+      return e.message;
   }
 }
 
@@ -68,19 +71,20 @@ export async function createOrder(input: z.input<typeof cartSchema>) {
     const summary = cart.lines.map((l) => `${l.qty}x ${l.product.name}`).join(", ").slice(0, 150);
 
     try {
-      const intent = await nuvion<PaymentIntent>("POST", "/payment-intents", {
+      // Card payments are not SDK methods yet: `request` reaches any endpoint with the same errors.
+      const intent = await (await nuvion()).request<PaymentIntent>("POST", "/payment-intents", { body: {
         currency: CURRENCY,
         amount: cart.totalCents,
         account_id: cfg.accountId,
         entity_id: cfg.entityId,
         reference: v.orderId,
         description: `Order ${v.orderId.slice(0, 8)}: ${summary}`,
-      });
+      } });
       return { intentId: intent.id, totalCents: cart.totalCents };
     } catch (e) {
-      if (!(e instanceof NuvionError) || e.type !== "error_duplicate_resource") throw e;
+      if (!(e instanceof NuvionApiError) || e.type !== "error_duplicate_resource") throw e;
       // This list returns its results under `items`, unlike most other Nuvion lists, which use `data`.
-      const page = await nuvion<{ items: PaymentIntent[] }>("GET", `/payment-intents?reference=${encodeURIComponent(v.orderId)}&entity_id=${cfg.entityId}`);
+      const page = await (await nuvion()).request<{ items: PaymentIntent[] }>("GET", "/payment-intents", { query: { reference: v.orderId, entity_id: cfg.entityId } });
       const existing = page.items[0];
       if (!existing || existing.status !== "requires_action") throw new UserError("This order was already submitted. Refresh the page to start a new one.");
       return { intentId: existing.id, totalCents: existing.amount };
@@ -120,7 +124,7 @@ export async function confirmOrder(input: z.input<typeof confirmSchema>) {
     const h = await headers();
     const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "127.0.0.1";
 
-    const action = await nuvion<IntentAction>("POST", "/intent-actions", {
+    const action = await (await nuvion()).request<IntentAction>("POST", "/intent-actions", { body: {
       payment_intent_id: v.intentId,
       entity_id: cfg.entityId,
       intent_action: {
@@ -148,7 +152,7 @@ export async function confirmOrder(input: z.input<typeof confirmSchema>) {
         customer: { first_name: v.customer.firstName, last_name: v.customer.lastName, email: v.customer.email },
         return_url: `${await getOrigin()}/order/${v.intentId}`,
       },
-    });
+    } });
 
     // Never treat this response as final. Only `completed` on the intent, read from Nuvion, means paid.
     return { status: action.status, challengeUrl: action.requires_action ? (action.next_action?.url ?? null) : null };
