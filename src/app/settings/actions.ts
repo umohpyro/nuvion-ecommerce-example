@@ -7,7 +7,7 @@ import { clearConfig, configSchema, getConfig, saveConfig } from "@/lib/config";
 import { ConfigError } from "@/lib/env";
 import { limited } from "@/lib/ratelimit";
 import { NuvionApiError, NuvionError } from "@umohpyro/nuvion";
-import { nuvionAs, type ApiAccount, type ApiEntity } from "@/lib/nuvion";
+import { listEntities, nuvionAs, type ApiAccount } from "@/lib/nuvion";
 
 /*
  * Server Actions are public POST endpoints. These ones only ever act with the key the visitor typed, on that
@@ -47,7 +47,7 @@ export async function lookup(input: z.input<typeof keySchema>) {
   return guard(async () => {
     await throttle();
     const { apiKey } = keySchema.parse(input);
-    const entities = ((await nuvionAs(apiKey).entities.list({ limit: 50 })).data as ApiEntity[]).filter((e) => e.status === "approved").slice(0, 10);
+    const entities = await listEntities(apiKey);
     const accounts = (
       await Promise.all(entities.map((e) => nuvionAs(apiKey).accounts.list({ entity_id: e.id, limit: 50 }).then((r) => r.data as ApiAccount[]).catch(() => [])))
     ).flat().filter((a) => a.currency === "USD" && a.status === "active");
