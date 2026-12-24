@@ -6,7 +6,8 @@ import { z } from "zod";
 import { clearConfig, configSchema, getConfig, saveConfig } from "@/lib/config";
 import { ConfigError } from "@/lib/env";
 import { limited } from "@/lib/ratelimit";
-import { NuvionError, nuvionAs, type ApiAccount, type ApiEntity } from "@/lib/nuvion";
+import { NuvionApiError, NuvionError } from "@umohpyro/nuvion";
+import { nuvionAs, type ApiAccount, type ApiEntity } from "@/lib/nuvion";
 
 /*
  * Server Actions are public POST endpoints. These ones only ever act with the key the visitor typed, on that
@@ -20,8 +21,8 @@ async function guard<T extends object>(fn: () => Promise<T>): Promise<Result<T>>
     return { ok: true, ...(await fn()) };
   } catch (e) {
     if (e instanceof NuvionError) {
-      if (e.httpStatus === 401) return { ok: false, error: "Nuvion rejected that API key. Check it is a sandbox key from your own dashboard." };
-      return { ok: false, error: e.summary };
+      if (e instanceof NuvionApiError && e.status === 401) return { ok: false, error: "Nuvion rejected that API key. Check it is a sandbox key from your own dashboard." };
+      return { ok: false, error: e.message };
     }
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check your details." };
     if (e instanceof ConfigError) return { ok: false, error: e.message };
@@ -46,9 +47,9 @@ export async function lookup(input: z.input<typeof keySchema>) {
   return guard(async () => {
     await throttle();
     const { apiKey } = keySchema.parse(input);
-    const entities = (await nuvionAs<{ data: ApiEntity[] }>(apiKey, "GET", "/entities?limit=50")).data.filter((e) => e.status === "approved").slice(0, 10);
+    const entities = ((await nuvionAs(apiKey).entities.list({ limit: 50 })).data as ApiEntity[]).filter((e) => e.status === "approved").slice(0, 10);
     const accounts = (
-      await Promise.all(entities.map((e) => nuvionAs<{ data: ApiAccount[] }>(apiKey, "GET", `/accounts?entity_id=${e.id}&limit=50`).then((r) => r.data).catch(() => [])))
+      await Promise.all(entities.map((e) => nuvionAs(apiKey).accounts.list({ entity_id: e.id, limit: 50 }).then((r) => r.data as ApiAccount[]).catch(() => [])))
     ).flat().filter((a) => a.currency === "USD" && a.status === "active");
     return {
       entities: entities.map((e): Option => ({ id: e.id, name: e.name })),
@@ -62,7 +63,7 @@ export async function connect(input: z.input<typeof configSchema>) {
   return guard(async () => {
     await throttle();
     const cfg = configSchema.parse(input);
-    const { account } = await nuvionAs<{ account: ApiAccount }>(cfg.apiKey, "GET", `/accounts/${cfg.accountId}?entity_id=${cfg.entityId}`);
+    const { account } = await nuvionAs(cfg.apiKey).accounts.get(cfg.accountId, { entity_id: cfg.entityId });
     if (account.currency !== "USD") throw new ConfigError("Choose a USD account. This store charges in dollars.");
     await saveConfig(cfg);
     revalidatePath("/", "layout");

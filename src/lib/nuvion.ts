@@ -1,60 +1,12 @@
 import "server-only";
+import { Nuvion, type Account, type Entity } from "@umohpyro/nuvion";
 import { getConfig } from "@/lib/config";
-import { env } from "@/lib/env";
 
-export type Validation = Record<string, { type?: string; message?: string }>;
+/** The SDK client for a given key, for the Settings page while the visitor is still connecting. */
+export const nuvionAs = (apiKey: string) => new Nuvion({ apiKey, environment: "sandbox" });
 
-/**
- * Every non-2xx response from Nuvion has the same shape: { status: "error", type, message, validations? }.
- * Branch on `type`, never on `message`.
- */
-export class NuvionError extends Error {
-  constructor(
-    readonly httpStatus: number,
-    readonly type: string,
-    message: string,
-    readonly validations: Validation[] = [],
-  ) {
-    super(message);
-    this.name = "NuvionError";
-  }
-
-  get summary(): string {
-    const first = this.validations[0];
-    if (!first) return this.message;
-    const [field, detail] = Object.entries(first)[0] ?? [];
-    return field && detail?.message ? `${field}: ${detail.message}` : this.message;
-  }
-}
-
-type Method = "GET" | "POST";
-
-/** Calls the Nuvion API as the visitor, with the key from their Settings. Server-only: the key never reaches the browser. */
-export async function nuvion<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  return nuvionAs<T>((await getConfig()).apiKey, method, path, body);
-}
-
-/** Same call with an explicit key, for the Settings page while the visitor is still connecting. */
-export async function nuvionAs<T>(apiKey: string, method: Method, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${env.apiUrl}${path}`, {
-    method,
-    cache: "no-store",
-    headers: { Authorization: `Bearer ${apiKey}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  let json: unknown = {};
-  try {
-    json = text ? JSON.parse(text) : {};
-  } catch {
-    throw new NuvionError(res.status, "error_invalid_response", `Nuvion returned a non-JSON response (HTTP ${res.status}).`);
-  }
-  if (!res.ok) {
-    const e = json as { type?: string; message?: string; validations?: Validation[] };
-    throw new NuvionError(res.status, e.type ?? "error_unknown", e.message ?? `Request failed with HTTP ${res.status}.`, e.validations);
-  }
-  return (json as { data: T }).data;
-}
+/** The SDK client with the visitor's own key. Server-only: the key never reaches the browser. */
+export const nuvion = async () => nuvionAs((await getConfig()).apiKey);
 
 /* ---------- Types: only the fields this app reads ---------- */
 
@@ -85,7 +37,7 @@ export interface PaymentIntent {
   intent_action: IntentAction | null;
 }
 
-export interface ApiAccount {
+export interface ApiAccount extends Account {
   id: string;
   entity_id: string;
   currency: string;
@@ -94,10 +46,9 @@ export interface ApiAccount {
   balance: { current: number; available: number; posted: number; outstanding: number };
 }
 
-export interface ApiEntity {
+export interface ApiEntity extends Entity {
   id: string;
   name: string;
-  type: string;
   status: string;
   is_root: boolean;
 }

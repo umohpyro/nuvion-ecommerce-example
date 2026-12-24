@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getConfig } from "@/lib/config";
-import { NuvionError, nuvion, type PaymentIntent } from "@/lib/nuvion";
+import { NuvionApiError } from "@umohpyro/nuvion";
+import { nuvion, type PaymentIntent } from "@/lib/nuvion";
 import { formatDate, formatMoney } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Order status" };
@@ -36,9 +37,9 @@ async function Order({ params }: { params: PageProps<"/order/[id]">["params"] })
   let intent: PaymentIntent;
   try {
     const cfg = await getConfig();
-    intent = await nuvion<PaymentIntent>("GET", `/payment-intents/${id}?entity_id=${cfg.entityId}`);
+    intent = await (await nuvion()).request<PaymentIntent>("GET", `/payment-intents/${id}`, { query: { entity_id: cfg.entityId } });
   } catch (e) {
-    if (e instanceof NuvionError && e.httpStatus === 404) notFound();
+    if (e instanceof NuvionApiError && e.status === 404) notFound();
     throw e;
   }
 
